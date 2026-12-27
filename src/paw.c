@@ -245,7 +245,7 @@ static int is_assign(const char *w){
 }
 
 /* ---------- builtins ---------- */
-static const char *builtin_names[]={"cd","pwd","echo","export","unset","alias","unalias","history","help","exit","jobs","fg","bg","wait","type","set","true","false","pawlang","version",NULL};
+static const char *builtin_names[]={"cd","pwd","echo","export","unset","alias","unalias","history","help","exit","jobs","fg","bg","wait","type","set","true","false","pawlang","pawnu","version",NULL};
 static int is_builtin(const char *n){ for(int i=0;builtin_names[i];i++) if(!strcmp(n,builtin_names[i])) return 1; return 0; }
 
 static int builtin_run(Cmd *c){
@@ -328,6 +328,30 @@ static int builtin_run(Cmd *c){
     printf("Set PAWLANG=/path/to/pawlang to run PawLang programs from paw>.\n");
     return 0;
   }
+  if(!strcmp(cmd,"pawnu")){
+    /* PawNU: original Antler & Paw Labs core/text utilities instead
+       of GNU. $PAWNU points at the multicall binary; otherwise a
+       pawnu on PATH is used. No arguments prints the catalog. */
+    const char *pn=getenv("PAWNU");
+    if(!pn||!*pn) pn="pawnu";
+    Cmd sub={0}; sv_push(&sub.argv,xstrdup(pn));
+    if(n==1) sv_push(&sub.argv,xstrdup("--list"));
+    for(int i=1;i<n;i++) sv_push(&sub.argv,xstrdup(a[i]));
+    /* Direct fork+exec: going through exec_pipeline would hit this
+       same builtin again when the binary is plain "pawnu" on PATH. */
+    fflush(NULL);
+    pid_t pid=fork(); int st=127;
+    if(pid==0){ execvp(sub.argv.v[0],sub.argv.v); _exit(errno==ENOENT?127:126); }
+    if(pid>0){ int wst; waitpid(pid,&wst,0);
+      st=WIFEXITED(wst)?WEXITSTATUS(wst):128+(WIFSIGNALED(wst)?WTERMSIG(wst):0); }
+    cmd_free(&sub);
+    if(st==127&&n==1){
+      printf("PawNU tools (original, no GNU): cat ls cp mv rm mkdir echo pwd touch head tail wc grep sed awk find sort uniq cut tr\n");
+      printf("Build antlerpaw/pawnu, install its symlinks on PATH, or set PAWNU=/path/to/pawnu.\n");
+      return 0;
+    }
+    return st;
+  }
   if(!strcmp(cmd,"help")){
     printf("Paw Shell %s - developed by Antler & Paw Labs\n",PAW_VERSION);
     printf("Own lexer, parser, expander, executor and line editor. Not bash/fish/zsh.\n\n");
@@ -336,6 +360,7 @@ static int builtin_run(Cmd *c){
     printf("\nSyntax: pipes |, redirects > >> < 2> 2>> &>, ; && ||, background &,\n");
     printf("variables $NAME ${NAME} $?, quotes '...' \"...\", globs * ? [...],\n");
     printf("command substitution $(...), aliases, history, tab completion, .pawsh scripts.\n");
+    printf("PawNU tools (no GNU): cat ls cp mv rm mkdir touch head tail wc grep sed awk find sort uniq cut tr - try: pawnu --list\n");
     return 0;
   }
   if(!strcmp(cmd,"exit")){ shell_exit=1; exit_code=n>1?atoi(a[1]):last_status; return exit_code; }

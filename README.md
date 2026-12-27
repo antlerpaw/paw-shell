@@ -57,10 +57,27 @@ make test
 - Command substitution `$(...)` run by Paw Shell itself.
 - Aliases, job list with `jobs`, `fg`, `bg`, `wait`.
 - Builtins: `cd pwd echo export unset alias unalias history
-  help exit jobs fg bg wait type set true false pawlang version`.
+  help exit jobs fg bg wait type set true false pawlang pawnu
+  version`.
 - Script files `.pawsh`, `-c`, `--version`, `--help`.
 - Signals: the shell ignores SIGINT/SIGQUIT/SIGTSTP, children
   get default handling, background jobs are reaped and reported.
+
+## PawNU core utilities (no GNU)
+
+External commands come from PawNU (`antlerpaw/pawnu`), our own
+core and text utilities instead of GNU coreutils: `cat ls cp mv
+rm mkdir touch head tail wc grep sed awk find sort uniq cut tr`
+(plus `echo`/`pwd`, also Paw Shell builtins). Install PawNU
+symlinks on `PATH` and use them in pipelines as usual, or run
+them through the `pawnu` builtin: `pawnu --list` prints the
+catalog, `pawnu grep -n pattern file` runs one tool. Set
+`PAWNU=/path/to/pawnu` when the binary is not on `PATH`.
+
+```text
+paw> echo alpha beta | pawnu tr ' ' '\n' | pawnu sort -r
+paw> pawnu awk '{print $1}' notes.txt
+```
 
 ## PawLang REPL
 
@@ -95,11 +112,14 @@ terminal. See `docs/templeos-paw.md`.
 - `src/pawlang_repl.c` - PawLang REPL evaluator.
 - `pawlang/shell.paw` - PawLang spec pieces, staged parity.
 - `examples/hello.pawsh` - example script.
-- `tests/run.sh` - test suite, 27 checks.
+- `tests/run.sh` - test suite, 30 checks.
 - `docs/templeos-paw.md` - TempleOS Paw compatibility notes.
 
 ## News
 
+- PawNU integration: `pawnu` builtin and help catalog for the
+  original PawNU tools (`grep sed awk find sort uniq cut tr`
+  included), no GNU coreutils needed in a Paw Shell session.
 - 0.1.0: first Paw Shell and PawLang REPL, developed by
   Antler & Paw Labs. Own parser, pipes, redirects, jobs,
   history, tab completion, `.pawsh` scripts, PawLang REPL

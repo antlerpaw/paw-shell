@@ -51,6 +51,10 @@ check "pawlang eval once" "42" "$($PAW -c 'pawlang eval "6 * 7"')"
 err_out=$(printf 'nope + 1\n:quit\n' | $PAW -c 'pawlang repl' 2>&1)
 echo "$err_out" | grep -q "pawlang error" && check "pawlang repl error reported" ok ok || check "pawlang repl error reported" ok "$err_out"
 
+check "pawnu catalog fallback" "grep" "$($PAW -c 'pawnu' | grep -o grep | head -1)"
+check "help lists pawnu tools" "awk" "$($PAW -c 'help' | grep -o awk | head -1)"
+check "type pawnu builtin" "pawnu is a paw shell builtin" "$($PAW -c 'type pawnu')"
+
 rm -rf "$tmp"
 echo "passed $pass, failed $fail"
 [ "$fail" -eq 0 ]
