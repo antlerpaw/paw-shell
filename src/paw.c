@@ -90,7 +90,8 @@ static Job *job_add(pid_t pid,const char *cmd){
 }
 static void jobs_reap(int report){
   for(Job *j=jobs;j;j=j->next){
-    if(j->done) continue; int st; pid_t r=waitpid(j->pid,&st,WNOHANG);
+    if(j->done) continue;
+    int st; pid_t r=waitpid(j->pid,&st,WNOHANG);
     if(r==j->pid){ j->done=1; j->status=WIFEXITED(st)?WEXITSTATUS(st):128+(WIFSIGNALED(st)?WTERMSIG(st):0);
       if(report&&interactive) fprintf(stderr,"[%d] done (%d) %s\n",j->id,j->status,j->cmd); }
   }
@@ -266,7 +267,8 @@ static int builtin_run(Cmd *c){
     int i=1, nl=1;
     if(n>1&&!strcmp(a[1],"-n")){ nl=0; i=2; }
     for(;i<n;i++){ if(i>(nl?1:2)) putchar(' '); fputs(a[i],stdout); }
-    if(nl) putchar('\n'); fflush(stdout); return 0;
+    if(nl) putchar('\n');
+    fflush(stdout); return 0;
   }
   if(!strcmp(cmd,"export")){
     if(n==1){ for(KV *p=vars;p;p=p->next) printf("export %s=%s\n",p->k,p->v); return 0; }
@@ -480,7 +482,13 @@ static int parse_pipeline(Lexer *l, Pipeline *p){
     if(!saw&&c.argv.n==0&&c.assigns.n==0){ cmd_free(&c); break; }
     if(p->n+1>p->cap){ p->cap=p->cap?p->cap*2:4; p->v=xrealloc(p->v,sizeof(Cmd)*p->cap); }
     p->v[p->n++]=c;
-    if(l->pos<l->n&&l->v[l->pos].kind==T_PIPE){ l->pos++; continue; }
+    if(l->pos<l->n&&l->v[l->pos].kind==T_PIPE){
+      l->pos++;
+      if(l->pos>=l->n||(l->v[l->pos].kind!=T_WORD&&l->v[l->pos].kind!=T_LT&&l->v[l->pos].kind!=T_GT&&l->v[l->pos].kind!=T_GTGT&&l->v[l->pos].kind!=T_ERRGT&&l->v[l->pos].kind!=T_ERRGTGT&&l->v[l->pos].kind!=T_BOTHGT)){
+        fprintf(stderr,"paw: empty pipeline stage\n"); return -1;
+      }
+      continue;
+    }
     break;
   }
   return 0;
@@ -488,16 +496,23 @@ static int parse_pipeline(Lexer *l, Pipeline *p){
 static void pipeline_free(Pipeline *p){ for(int i=0;i<p->n;i++) cmd_free(&p->v[i]); free(p->v); }
 
 int run_line(const char *line){
+  if(!line||!*line){ last_status=0; return 0; }
   Lexer l; if(lex_line(line,&l)!=0){ lex_free(&l); last_status=2; return 2; }
   int status=last_status;
   while(l.pos<l.n&&l.v[l.pos].kind!=T_EOF&&!shell_exit){
     if(l.v[l.pos].kind==T_SEMI){ l.pos++; continue; }
+    if(l.v[l.pos].kind==T_PIPE||l.v[l.pos].kind==T_AND||l.v[l.pos].kind==T_OR||l.v[l.pos].kind==T_BG){
+      fprintf(stderr,"paw: unexpected operator\n"); status=2; last_status=2; break;
+    }
     Pipeline p;
     if(parse_pipeline(&l,&p)!=0){ pipeline_free(&p); status=2; break; }
     int background=0; TokKind sep=T_EOF;
     if(l.pos<l.n){ sep=l.v[l.pos].kind;
       if(sep==T_BG){ background=1; l.pos++; }
       else if(sep==T_SEMI||sep==T_AND||sep==T_OR) l.pos++; }
+    if((sep==T_AND||sep==T_OR)&&l.pos<l.n&&(l.v[l.pos].kind==T_EOF||l.v[l.pos].kind==T_SEMI||l.v[l.pos].kind==T_AND||l.v[l.pos].kind==T_OR||l.v[l.pos].kind==T_BG||l.v[l.pos].kind==T_PIPE)){
+      fprintf(stderr,"paw: operator needs a command\n"); status=2; last_status=2; pipeline_free(&p); break;
+    }
     if(p.n){ status=exec_pipeline(&p,background,line); last_status=status; }
     pipeline_free(&p);
     if(sep==T_AND&&status!=0){
@@ -615,6 +630,7 @@ static int run_script(const char *path){
   while(!shell_exit&&(r=getline(&line,&cap,f))>0){
     while(r>0&&line[r-1]=='\n') line[--r]=0;
     if(r>1&&line[0]=='#'&&line[1]=='!') continue;
+    if((size_t)r>1024*1024){ fprintf(stderr,"paw: input line exceeds 1048576 bytes\n"); st=2; continue; }
     st=run_line(line);
   }
   free(line); fclose(f);
@@ -640,7 +656,8 @@ int main(int argc,char **argv){
     char *line;
     if(interactive) line=read_line_editor("paw> ");
     else { char *buf=NULL; size_t cap=0; ssize_t r=getline(&buf,&cap,stdin);
-      if(r<0){ free(buf); break; } while(r>0&&buf[r-1]=='\n') buf[--r]=0; line=buf; }
+      if(r<0){ free(buf); break; } while(r>0&&buf[r-1]=='\n') buf[--r]=0;
+      if((size_t)r>1024*1024){ fprintf(stderr,"paw: input line exceeds 1048576 bytes\n"); free(buf); last_status=2; continue; } line=buf; }
     if(!line) break;
     history_add(line);
     last_status=run_line(line);

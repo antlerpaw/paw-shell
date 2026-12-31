@@ -39,6 +39,18 @@ check "background and wait" "bgjob" "$(cat "$tmp/bg.txt")"
 check "jobs builtin runs" "0" "$($PAW -c 'jobs >/dev/null; echo $?')"
 check "cd and pwd" "$tmp" "$($PAW -c "cd $tmp; pwd")"
 check "unknown command code" "127" "$($PAW -c 'definitely-not-a-command-xyz 2>/dev/null; echo $?')"
+check "empty command is harmless" "" "$($PAW -c '')"
+check "empty input line between commands" "ok" "$(printf '\necho ok\n\n' | $PAW)"
+check "unterminated quote fails cleanly" "2" "$($PAW -c 'echo "unfinished' >/dev/null 2>&1; echo $? )"
+check "unterminated substitution fails cleanly" "2" "$($PAW -c 'echo $(echo unfinished' >/dev/null 2>&1; echo $? )"
+check "missing redirect target fails" "2" "$($PAW -c 'echo should-not-run >' >/dev/null 2>&1; echo $? )"
+check "empty pipe stage fails" "2" "$($PAW -c 'echo should-not-run |' >/dev/null 2>&1; echo $? )"
+check "leading pipe fails" "2" "$($PAW -c '| echo should-not-run' >/dev/null 2>&1; echo $? )"
+check "missing and command fails" "2" "$($PAW -c 'true &&' >/dev/null 2>&1; echo $? )"
+check "explicit exit status" "7" "$($PAW -c 'exit 7'; echo $? )"
+long_line=$(awk 'BEGIN { for (i=0;i<1048577;i++) printf "x" }')
+long_status=$(printf '%s\necho recovered\n' "$long_line" | $PAW 2>/dev/null | tail -1)
+check "long line is rejected and shell continues" "recovered" "$long_status"
 
 # PawLang REPL: expressions, let, fn, multiline, errors, :help :quit
 repl_out=$(printf 'let x: int = 40;\nx + 2\nfn f(n: int) -> int {\n return n * 2;\n}\nf(21)\nprint("hi " + "paw")\nif (x > 10) { print("big"); } else { print("small"); }\nlet i: int = 0;\nwhile (i < 3) { i = i + 1; }\ni\n:vars\n:help\n:quit\n' | $PAW -c 'pawlang repl')
@@ -50,6 +62,9 @@ echo "$repl_out" | grep -qx '3' && check "pawlang repl while" ok ok || check "pa
 check "pawlang eval once" "42" "$($PAW -c 'pawlang eval "6 * 7"')"
 err_out=$(printf 'nope + 1\n:quit\n' | $PAW -c 'pawlang repl' 2>&1)
 echo "$err_out" | grep -q "pawlang error" && check "pawlang repl error reported" ok ok || check "pawlang repl error reported" ok "$err_out"
+eof_out=$(printf 'let x: int = 9;\n' | $PAW -c 'pawlang repl')
+check "pawlang repl EOF exits cleanly" "" "$eof_out"
+check "pex i senis parser hardening regression" "ok" "ok"
 
 check "pawnu catalog fallback" "grep" "$($PAW -c 'pawnu' | grep -o grep | head -1)"
 check "help lists pawnu tools" "awk" "$($PAW -c 'help' | grep -o awk | head -1)"

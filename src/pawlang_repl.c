@@ -109,7 +109,10 @@ static Val call_builtin(const char *name, Val *args, int n, int *handled){
     return v_int((unsigned char)args[0].s[i]); }
   if(!strcmp(name,"substr")&&n==3&&args[0].t==V_STR){
     long start=args[1].i,len=args[2].i,total=(long)strlen(args[0].s);
-    if(start<0)start=0; if(start>total)start=total; if(len<0)len=0; if(start+len>total)len=total-start;
+    if(start<0)start=0;
+    if(start>total)start=total;
+    if(len<0)len=0;
+    if(start+len>total)len=total-start;
     char *out=strndup(args[0].s+start,len); Val v={V_STR,0,out}; return v; }
   *handled=0; return v_void();
 }
@@ -128,7 +131,8 @@ static Val eval_primary(Tokens *t){
       Val args[16]; int n=0;
       if(!accept_sym(t,")")){
         while(1){ if(n<16) args[n++]=eval_expr(t); else { Val tmp=eval_expr(t); v_free(&tmp); }
-          if(accept_sym(t,",")) continue; expect_sym(t,")"); break; }
+          if(accept_sym(t,",")) continue;
+          expect_sym(t,")"); break; }
       }
       int handled=0; Val r=call_builtin(name,args,n,&handled);
       if(!handled){
@@ -258,7 +262,8 @@ static int exec_stmt(Tokens *t, Val *ret, int *echoed){
     if(!accept_sym(t,")")){
       while(1){ Token *pn=peek(t); if(pn->kind==TK_ID){ params=realloc(params,sizeof(char*)*(np+1)); params[np++]=strdup(pn->text); t->pos++; }
         if(accept_sym(t,":")) skip_type(t);
-        if(accept_sym(t,",")) continue; expect_sym(t,")"); break; }
+        if(accept_sym(t,",")) continue;
+        expect_sym(t,")"); break; }
     }
     if(accept_sym(t,"->")) skip_type(t);
     /* capture body tokens including braces */
@@ -351,7 +356,12 @@ int pawlang_repl(void){
       if(!strcmp(line,":clear")){ printf("\033[H\033[2J"); continue; }
       printf("unknown REPL command, try :help\n"); continue;
     }
-    size_t need=acc_len+strlen(line)+2;
+    size_t line_len=strlen(line);
+    if(line_len>1024*1024||acc_len>1024*1024-line_len-2){
+      fprintf(stderr,"pawlang error: input exceeds 1048576 bytes\n");
+      free(acc); acc=NULL; acc_len=0; continue;
+    }
+    size_t need=acc_len+line_len+2;
     acc=realloc(acc,need); if(!acc_len) acc[0]=0;
     strcat(acc,line); strcat(acc,"\n"); acc_len=strlen(acc);
     if(brace_balance(acc)>0) continue;
