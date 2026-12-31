@@ -175,15 +175,24 @@ static char *command_substitute(const char *inner){
   return out.buf?out.buf:xstrdup("");
 }
 static char *expand_word(const char *w, int *had_glob){
-  Str out={0}; int quoted=0; if(had_glob)*had_glob=0;
+  Str out={0}; int quoted=0, glob_quoted=0; if(had_glob)*had_glob=0;
+  /* Expansion results participate in pathname expansion only when their
+     source was unquoted, just like wildcard characters written directly. */
+  #define APPEND_EXPANSION(value) do { \
+    const char *expansion_=(value); \
+    if(!quoted&&!glob_quoted&&had_glob) for(const char *q_=expansion_;*q_;q_++) \
+      if(*q_=='*'||*q_=='?'||*q_=='[') *had_glob=1; \
+    str_puts(&out,expansion_); \
+  } while(0)
   for(size_t i=0;w[i];i++){
     unsigned char c=(unsigned char)w[i];
-    if(c==1){ quoted=1; continue; }
-    if(c==2){ quoted=0; continue; }
-    if(c==3||c==5) continue;
+    if(c==1){ quoted=1; glob_quoted=1; continue; }
+    if(c==2){ quoted=0; glob_quoted=0; continue; }
+    if(c==3){ glob_quoted=1; continue; }
+    if(c==5){ glob_quoted=0; continue; }
     if(c==4){ if(w[i+1]) str_putc(&out,w[++i]); continue; }
     if(!quoted&&c=='~'&&i==0&&(w[i+1]=='/'||w[i+1]==0)){ str_puts(&out,var_get("HOME")); continue; }
-    if(c=='*'||c=='?'||c=='['){ if(!quoted&&had_glob)*had_glob=1; str_putc(&out,c); continue; }
+    if(c=='*'||c=='?'||c=='['){ if(!glob_quoted&&had_glob)*had_glob=1; str_putc(&out,c); continue; }
     if(c=='$'&&!quoted){
       if(w[i+1]=='?'){ char tmp[32]; snprintf(tmp,sizeof tmp,"%d",last_status); str_puts(&out,tmp); i++; continue; }
       if(w[i+1]=='$'){ char tmp[32]; snprintf(tmp,sizeof tmp,"%ld",(long)getpid()); str_puts(&out,tmp); i++; continue; }
@@ -192,19 +201,20 @@ static char *expand_word(const char *w, int *had_glob){
         while(w[j]){ if(w[j]=='(')depth++; else if(w[j]==')'){depth--; if(!depth)break;} j++; }
         char *inner=xstrndup(w+start,j-start);
         char *res=command_substitute(inner); free(inner);
-        str_puts(&out,res); free(res); i=j; continue;
+        APPEND_EXPANSION(res); free(res); i=j; continue;
       }
       if(w[i+1]=='{'){
         size_t j=i+2; while(w[j]&&w[j]!='}') j++;
-        char *name=xstrndup(w+i+2,j-(i+2)); str_puts(&out,var_get(name)); free(name); i=j; continue;
+        char *name=xstrndup(w+i+2,j-(i+2)); APPEND_EXPANSION(var_get(name)); free(name); i=j; continue;
       }
       if(isalpha((unsigned char)w[i+1])||w[i+1]=='_'){
         size_t j=i+1; while(isalnum((unsigned char)w[j])||w[j]=='_') j++;
-        char *name=xstrndup(w+i+1,j-(i+1)); str_puts(&out,var_get(name)); free(name); i=j-1; continue;
+        char *name=xstrndup(w+i+1,j-(i+1)); APPEND_EXPANSION(var_get(name)); free(name); i=j-1; continue;
       }
     }
     str_putc(&out,c);
   }
+  #undef APPEND_EXPANSION
   return out.buf?out.buf:xstrdup("");
 }
 static int cmp_str(const void *a,const void *b){ return strcmp(*(char*const*)a,*(char*const*)b); }
