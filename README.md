@@ -38,6 +38,7 @@ One-shot and scripts:
 ```sh
 ./paw -c 'echo one two | cat'
 ./paw examples/hello.pawsh
+./paw --check examples/hello.pawsh
 ./paw -c 'pawlang eval "6 * 7"'
 make test
 ```
@@ -59,7 +60,8 @@ make test
 - Builtins: `cd pwd echo export unset alias unalias history
   help exit jobs fg bg wait type set true false pawlang pawnu
   version`.
-- Script files `.pawsh`, `-c`, `--version`, `--help`.
+- Script files `.pawsh`, `-c`, `--check`, `--version`, `--help`.
+- `--check script.pawsh` validates every line without executing it.
 - Signals: the shell ignores SIGINT/SIGQUIT/SIGTSTP, children
   get default handling, background jobs are reaped and reported.
 

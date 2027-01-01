@@ -25,6 +25,7 @@ static int last_status = 0;
 static int shell_exit = 0;
 static int exit_code = 0;
 static int interactive = 0;
+static int validate_only = 0;
 
 /* ---------- small dynamic helpers (own code) ---------- */
 static void *xmalloc(size_t n){ void *p=malloc(n?n:1); if(!p){perror("paw"); exit(1);} return p; }
@@ -606,8 +607,9 @@ int run_line(const char *line){
     if((sep==T_AND||sep==T_OR)&&l.pos<l.n&&(l.v[l.pos].kind==T_EOF||l.v[l.pos].kind==T_SEMI||l.v[l.pos].kind==T_AND||l.v[l.pos].kind==T_OR||l.v[l.pos].kind==T_BG||l.v[l.pos].kind==T_PIPE)){
       fprintf(stderr,"paw: operator needs a command\n"); status=2; last_status=2; pipeline_free(&p); break;
     }
-    if(p.n){ status=exec_pipeline(&p,background,line); last_status=status; }
+    if(p.n){ if(validate_only) status=0; else status=exec_pipeline(&p,background,line); last_status=status; }
     pipeline_free(&p);
+    if(validate_only) continue;
     if(sep==T_AND&&status!=0){
       /* skip next pipeline */
       Pipeline skip; if(parse_pipeline(&l,&skip)==0) pipeline_free(&skip);
@@ -729,6 +731,22 @@ static int run_script(const char *path){
   free(line); fclose(f);
   return shell_exit?exit_code:st;
 }
+static int check_script(const char *path){
+  FILE *f=fopen(path,"r");
+  if(!f){ fprintf(stderr,"paw: %s: %s\n",path,strerror(errno)); return 127; }
+  char *line=NULL; size_t cap=0; ssize_t r; int st=0; size_t lineno=0;
+  validate_only=1;
+  while((r=getline(&line,&cap,f))>0){
+    lineno++;
+    while(r>0&&line[r-1]=='\n') line[--r]=0;
+    if(r>1&&line[0]=='#'&&line[1]=='!') continue;
+    if((size_t)r>1024*1024){ fprintf(stderr,"paw: %s:%zu: input line exceeds 1048576 bytes\n",path,lineno); st=2; continue; }
+    if(run_line(line)!=0){ fprintf(stderr,"paw: %s:%zu: syntax check failed\n",path,lineno); st=2; }
+  }
+  validate_only=0; free(line); fclose(f);
+  if(st==0) printf("paw: %s: syntax ok\n",path);
+  return st;
+}
 int main(int argc,char **argv){
   signal(SIGINT,SIG_IGN); signal(SIGQUIT,SIG_IGN); signal(SIGTSTP,SIG_IGN);
   kv_set(&vars,"PAW_SHELL",PAW_VERSION);
@@ -736,10 +754,11 @@ int main(int argc,char **argv){
   history_load();
   if(argc>1&&!strcmp(argv[1],"--version")){ printf("paw shell %s - developed by Antler & Paw Labs\n",PAW_VERSION); return 0; }
   if(argc>1&&!strcmp(argv[1],"--help")){
-    printf("Usage: paw [--version] [-c command] [script.pawsh]\n");
+    printf("Usage: paw [--version] [--check script.pawsh] [-c command] [script.pawsh]\n");
     printf("Paw Shell - developed by Antler & Paw Labs. Own shell, not bash/fish/zsh.\n");
     return 0;
   }
+  if(argc>2&&!strcmp(argv[1],"--check")) return check_script(argv[2]);
   if(argc>2&&!strcmp(argv[1],"-c")){ int st=run_line(argv[2]); return shell_exit?exit_code:st; }
   if(argc>1) return run_script(argv[1]);
   interactive=isatty(0);

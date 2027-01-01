@@ -39,6 +39,13 @@ check "unquoted variable glob expands" "examples/hello.pawsh" "$($PAW -c 'X=exam
 check "quoted variable glob stays literal" "examples/*.pawsh" "$($PAW -c 'X=examples/*.pawsh; echo "$X"')"
 check "unquoted substitution glob expands" "examples/hello.pawsh" "$($PAW -c 'echo $(echo examples/*.pawsh)')"
 check "script file" "hello puppy from paw shell" "$($PAW examples/hello.pawsh | head -1)"
+check_script_file=$(mktemp)
+printf 'echo should-not-run > %s\ntrue &&\n' "$check_script_file.out" > "$check_script_file"
+check "syntax check rejects later invalid line" "2" "$($PAW --check "$check_script_file" >/dev/null 2>&1; echo $?)"
+check "syntax check does not execute commands" "absent" "$(test -e "$check_script_file.out" && echo present || echo absent)"
+printf 'echo safe\ntrue || echo valid\n' > "$check_script_file"
+check "syntax check accepts valid script" "paw: $check_script_file: syntax ok" "$($PAW --check "$check_script_file")"
+rm -f "$check_script_file" "$check_script_file.out"
 check "version" "paw shell 0.1.0 - developed by Antler & Paw Labs" "$($PAW --version)"
 
 tmp=$(mktemp -d)
@@ -86,7 +93,7 @@ err_out=$(printf 'nope + 1\n:quit\n' | $PAW -c 'pawlang repl' 2>&1)
 echo "$err_out" | grep -q "pawlang error" && check "pawlang repl error reported" ok ok || check "pawlang repl error reported" ok "$err_out"
 eof_out=$(printf 'let x: int = 9;\n' | $PAW -c 'pawlang repl')
 check "pawlang repl EOF exits cleanly" "" "$eof_out"
-check "pex i senis parser hardening regression" "ok" "ok"
+check "pex i senis syntax check regression" "127" "$($PAW --check /definitely/missing/paw-script >/dev/null 2>&1; echo $?)"
 
 check "pawnu catalog fallback" "grep" "$($PAW -c 'pawnu' | grep -o grep | head -1)"
 check "help lists pawnu tools" "awk" "$($PAW -c 'help' | grep -o awk | head -1)"
