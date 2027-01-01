@@ -459,13 +459,13 @@ static int builtin_run(Cmd *c){
 
 /* ---------- executor ---------- */
 static int apply_redirects(Cmd *c){
-  if(c->in_file){ int fd=open(c->in_file,O_RDONLY); if(fd<0){ fprintf(stderr,"paw: %s: %s\n",c->in_file,strerror(errno)); return -1; } dup2(fd,0); close(fd); }
+  if(c->in_file){ int fd=open(c->in_file,O_RDONLY); if(fd<0){ fprintf(stderr,"paw: nie można otworzyć '%s': %s\n",c->in_file,strerror(errno)); return -1; } if(dup2(fd,0)<0){ close(fd); fprintf(stderr,"paw: nie można ustawić przekierowania wejścia: %s\n",strerror(errno)); return -1; } close(fd); }
   if(c->out_file){ int fd=open(c->out_file,O_WRONLY|O_CREAT|(c->out_append?O_APPEND:O_TRUNC),0644);
-    if(fd<0){ fprintf(stderr,"paw: %s: %s\n",c->out_file,strerror(errno)); return -1; }
-    dup2(fd,1); if(c->both) dup2(fd,2); close(fd); }
+    if(fd<0){ fprintf(stderr,"paw: nie można otworzyć '%s': %s\n",c->out_file,strerror(errno)); return -1; }
+    if(dup2(fd,1)<0||(c->both&&dup2(fd,2)<0)){ int saved=errno; close(fd); fprintf(stderr,"paw: nie można ustawić przekierowania wyjścia: %s\n",strerror(saved)); return -1; } close(fd); }
   if(c->err_file){ int fd=open(c->err_file,O_WRONLY|O_CREAT|(c->err_append?O_APPEND:O_TRUNC),0644);
-    if(fd<0){ fprintf(stderr,"paw: %s: %s\n",c->err_file,strerror(errno)); return -1; } dup2(fd,2); close(fd); }
-  if(c->err_to_out&&dup2(1,2)<0){ perror("paw: dup2"); return -1; }
+    if(fd<0){ fprintf(stderr,"paw: nie można otworzyć '%s': %s\n",c->err_file,strerror(errno)); return -1; } if(dup2(fd,2)<0){ int saved=errno; close(fd); fprintf(stderr,"paw: nie można ustawić przekierowania błędów: %s\n",strerror(saved)); return -1; } close(fd); }
+  if(c->err_to_out&&dup2(1,2)<0){ fprintf(stderr,"paw: nie można ustawić przekierowania błędów: %s\n",strerror(errno)); return -1; }
   return 0;
 }
 static void apply_assigns_env(Cmd *c){

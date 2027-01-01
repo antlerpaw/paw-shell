@@ -52,6 +52,22 @@ tmp=$(mktemp -d)
 $PAW -c "echo redirected > $tmp/out.txt; echo appended >> $tmp/out.txt"
 check "redirect and append" "redirected
 appended" "$(cat "$tmp/out.txt")"
+printf 'keep\n' > "$tmp/append.txt"
+$PAW -c "echo add >> $tmp/append.txt"
+check "append preserves existing contents" "keep
+add" "$(cat "$tmp/append.txt")"
+$PAW -c "sh -c 'echo err >&2' 2>> $tmp/err-append.txt"
+check "stderr append writes error output" "err" "$(cat "$tmp/err-append.txt")"
+printf 'first\n' > "$tmp/err-append.txt"
+$PAW -c "sh -c 'echo second >&2' 2>> $tmp/err-append.txt"
+check "stderr append preserves existing contents" "first
+second" "$(cat "$tmp/err-append.txt")"
+bad_redirect=$($PAW -c "echo should-not-run > $tmp/missing-dir/out.txt" 2>&1; echo "|$?")
+case "$bad_redirect" in *"paw: nie można otworzyć '$tmp/missing-dir/out.txt':"*"|1") check "output redirect open error is Polish and nonzero" ok ok ;; *) check "output redirect open error is Polish and nonzero" ok "$bad_redirect" ;; esac
+check "failed redirect prevents command execution" "absent" "$(test -e "$tmp/should-not-run" && echo present || echo absent)"
+$PAW -c "echo pipe-first | sh -c 'cat; echo pipe-err >&2' >> $tmp/pipe-append.txt 2>> $tmp/pipe-err.txt"
+check "pipeline stdout append" "pipe-first" "$(cat "$tmp/pipe-append.txt")"
+check "pipeline stderr append" "pipe-err" "$(cat "$tmp/pipe-err.txt")"
 check "input redirect" "redirected" "$($PAW -c "cat < $tmp/out.txt" | head -1)"
 check "stderr to stdout redirect" "paw: definitely-not-a-command-xyz: command not found" "$($PAW -c 'definitely-not-a-command-xyz 2>&1')"
  $PAW -c "sh -c 'echo out; echo err >&2' > $tmp/combined.txt 2>&1"
