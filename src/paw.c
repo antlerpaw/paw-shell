@@ -271,13 +271,48 @@ static int is_assign(const char *w){
 }
 
 /* ---------- builtins ---------- */
-static const char *builtin_names[]={"cd","pwd","echo","export","unset","alias","unalias","history","help","exit","jobs","fg","bg","wait","type","set","true","false","pawlang","pawnu","version",NULL};
+static const char *builtin_names[]={"cd","pwd","echo","export","unset","alias","unalias","history","help","exit","jobs","fg","bg","wait","type","set","true","false",":","test","[","pawlang","pawnu","version",NULL};
 static int is_builtin(const char *n){ for(int i=0;builtin_names[i];i++) if(!strcmp(n,builtin_names[i])) return 1; return 0; }
 
 static int builtin_run(Cmd *c){
   char **a=c->argv.v; int n=c->argv.n; const char *cmd=a[0];
   if(!strcmp(cmd,"true")) return 0;
   if(!strcmp(cmd,"false")) return 1;
+
+  if(!strcmp(cmd,":")) return 0;
+  if(!strcmp(cmd,"test")||!strcmp(cmd,"[")){
+    int m=n-1; char **t=a+1;
+    if(!strcmp(cmd,"[")){ if(m<1||strcmp(t[m-1],"]")){ fprintf(stderr,"paw: [: missing ]\n"); return 2; } m--; }
+    if(m==0) return 1;
+    if(m==1) return t[0][0]?0:1;
+    if(m==2&&!strcmp(t[0],"!")) return t[1][0]?1:0;
+    if(m==2){
+      struct stat st;
+      if(!strcmp(t[0],"-e")) return stat(t[1],&st)==0?0:1;
+      if(!strcmp(t[0],"-f")) return stat(t[1],&st)==0&&S_ISREG(st.st_mode)?0:1;
+      if(!strcmp(t[0],"-d")) return stat(t[1],&st)==0&&S_ISDIR(st.st_mode)?0:1;
+      if(!strcmp(t[0],"-r")) return access(t[1],R_OK)==0?0:1;
+      if(!strcmp(t[0],"-w")) return access(t[1],W_OK)==0?0:1;
+      if(!strcmp(t[0],"-x")) return access(t[1],X_OK)==0?0:1;
+      if(!strcmp(t[0],"-z")) return t[1][0]?1:0;
+      if(!strcmp(t[0],"-n")) return t[1][0]?0:1;
+      fprintf(stderr,"paw: test: unknown unary operator: %s\n",t[0]); return 2;
+    }
+    if(m==3){
+      if(!strcmp(t[1],"=")||!strcmp(t[1],"==")) return strcmp(t[0],t[2])==0?0:1;
+      if(!strcmp(t[1],"!=")) return strcmp(t[0],t[2])!=0?0:1;
+      char *e1=NULL,*e2=NULL; long x=strtol(t[0],&e1,10),y=strtol(t[2],&e2,10);
+      if(!e1||*e1||!e2||*e2){ fprintf(stderr,"paw: test: integer expected\n"); return 2; }
+      if(!strcmp(t[1],"-eq")) return x==y?0:1;
+      if(!strcmp(t[1],"-ne")) return x!=y?0:1;
+      if(!strcmp(t[1],"-lt")) return x<y?0:1;
+      if(!strcmp(t[1],"-le")) return x<=y?0:1;
+      if(!strcmp(t[1],"-gt")) return x>y?0:1;
+      if(!strcmp(t[1],"-ge")) return x>=y?0:1;
+      fprintf(stderr,"paw: test: unknown operator: %s\n",t[1]); return 2;
+    }
+    fprintf(stderr,"paw: test: too many arguments\n"); return 2;
+  }
   if(!strcmp(cmd,"version")){ printf("paw shell %s - developed by Antler & Paw Labs\n",PAW_VERSION); return 0; }
   if(!strcmp(cmd,"pwd")){ char buf[4096]; if(getcwd(buf,sizeof buf)) puts(buf); return 0; }
   if(!strcmp(cmd,"cd")){

@@ -83,6 +83,13 @@ check "pawnu catalog fallback" "grep" "$($PAW -c 'pawnu' | grep -o grep | head -
 check "help lists pawnu tools" "awk" "$($PAW -c 'help' | grep -o awk | head -1)"
 check "type pawnu builtin" "pawnu is a paw shell builtin" "$($PAW -c 'type pawnu')"
 
+check "colon builtin" "ok" "$($PAW -c ': ignored; echo ok')"
+check "test string equal" "yes" "$($PAW -c 'test paw = paw && echo yes || echo no')"
+check "bracket integer compare" "yes" "$($PAW -c '[ 3 -gt 2 ] && echo yes || echo no')"
+check "test file and dir" "yes" "$($PAW -c 'test -f src/paw.c && test -d src && echo yes || echo no')"
+check "test empty string" "yes" "$($PAW -c 'X=; test -z "$X" && echo yes || echo no')"
+check "test bad operator" "2" "$($PAW -c 'test 1 -zz 2 >/dev/null 2>&1; echo $?')"
+check "bracket missing close" "2" "$($PAW -c '[ 1 = 1 >/dev/null 2>&1; echo $?')"
 rm -rf "$tmp"
 echo "passed $pass, failed $fail"
 [ "$fail" -eq 0 ]
