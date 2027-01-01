@@ -264,11 +264,17 @@ typedef struct {
 typedef struct { Cmd *v; int n,cap; } Pipeline;
 static void cmd_free(Cmd *c){ sv_free(&c->argv); sv_free(&c->assigns); free(c->in_file); free(c->out_file); free(c->err_file); memset(c,0,sizeof *c); }
 
-static int is_assign(const char *w){
-  if(!(isalpha((unsigned char)w[0])||w[0]=='_')) return 0;
-  for(int i=1;w[i];i++){ if(w[i]=='=') return 1; if(!(isalnum((unsigned char)w[i])||w[i]=='_')) return 0; }
-  return 0;
+static int valid_var_name_n(const char *w,size_t n){
+  if(n==0||!(isalpha((unsigned char)w[0])||w[0]=='_')) return 0;
+  for(size_t i=1;i<n;i++) if(!(isalnum((unsigned char)w[i])||w[i]=='_')) return 0;
+  return 1;
 }
+static int valid_var_name(const char *w){ return valid_var_name_n(w,strlen(w)); }
+static int is_assign(const char *w){
+  const char *eq=strchr(w,'=');
+  return eq&&valid_var_name_n(w,(size_t)(eq-w));
+}
+static int looks_like_assign(const char *w){ return strchr(w,'=')!=NULL; }
 
 /* ---------- builtins ---------- */
 static const char *builtin_names[]={"cd","pwd","echo","export","unset","alias","unalias","history","help","exit","jobs","fg","bg","wait","type","set","true","false",":","test","[","pawlang","pawnu","version",NULL};
@@ -332,14 +338,26 @@ static int builtin_run(Cmd *c){
   }
   if(!strcmp(cmd,"export")){
     if(n==1){ for(KV *p=vars;p;p=p->next) printf("export %s=%s\n",p->k,p->v); return 0; }
+    int status=0;
     for(int i=1;i<n;i++){
       char *eq=strchr(a[i],'=');
-      if(eq){ char *k=xstrndup(a[i],eq-a[i]); kv_set(&vars,k,eq+1); setenv(k,eq+1,1); free(k); }
-      else { const char *v=var_get(a[i]); kv_set(&vars,a[i],v); setenv(a[i],v,1); }
+      size_t key_len=eq?(size_t)(eq-a[i]):strlen(a[i]);
+      if(!valid_var_name_n(a[i],key_len)){ fprintf(stderr,"paw: export: invalid variable name: %s\n",a[i]); status=2; continue; }
+      char *k=xstrndup(a[i],key_len);
+      if(eq){ kv_set(&vars,k,eq+1); setenv(k,eq+1,1); }
+      else { const char *v=var_get(k); kv_set(&vars,k,v); setenv(k,v,1); }
+      free(k);
     }
-    return 0;
+    return status;
   }
-  if(!strcmp(cmd,"unset")){ for(int i=1;i<n;i++){ kv_unset(&vars,a[i]); unsetenv(a[i]); } return 0; }
+  if(!strcmp(cmd,"unset")){
+    int status=0;
+    for(int i=1;i<n;i++){
+      if(!valid_var_name(a[i])){ fprintf(stderr,"paw: unset: invalid variable name: %s\n",a[i]); status=2; continue; }
+      kv_unset(&vars,a[i]); unsetenv(a[i]);
+    }
+    return status;
+  }
   if(!strcmp(cmd,"set")){ for(KV *p=vars;p;p=p->next) printf("%s=%s\n",p->k,p->v); return 0; }
   if(!strcmp(cmd,"alias")){
     if(n==1){ for(KV *p=aliases;p;p=p->next) printf("alias %s='%s'\n",p->k,p->v); return 0; }
@@ -516,6 +534,10 @@ static int parse_pipeline(Lexer *l, Pipeline *p){
     while(l->pos<l->n){
       Tok *t=&l->v[l->pos];
       if(t->kind==T_WORD){
+        if(c.argv.n==0&&looks_like_assign(t->text)&&!is_assign(t->text)){
+          fprintf(stderr,"paw: invalid variable name in assignment: %s\n",t->text);
+          cmd_free(&c); return -1;
+        }
         l->pos++; saw=1;
         if(c.argv.n==0&&is_assign(t->text)){ char *e=expand_word(t->text,NULL); sv_push(&c.assigns,e); continue; }
         /* alias expansion for first word, once */
@@ -576,7 +598,7 @@ int run_line(const char *line){
       fprintf(stderr,"paw: unexpected operator\n"); status=2; last_status=2; break;
     }
     Pipeline p;
-    if(parse_pipeline(&l,&p)!=0){ pipeline_free(&p); status=2; break; }
+    if(parse_pipeline(&l,&p)!=0){ pipeline_free(&p); status=2; last_status=2; break; }
     int background=0; TokKind sep=T_EOF;
     if(l.pos<l.n){ sep=l.v[l.pos].kind;
       if(sep==T_BG){ background=1; l.pos++; }
