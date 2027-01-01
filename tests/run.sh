@@ -43,6 +43,12 @@ check "ordered stderr and stdout redirect" "out
 err" "$(cat "$tmp/combined.txt")"
 $PAW -c "echo bgjob > $tmp/bg.txt & wait"
 check "background and wait" "bgjob" "$(cat "$tmp/bg.txt")"
+multi_wait=$("$PAW" -c "sh -c 'sleep 0.1; echo first' > $tmp/first.txt & sh -c 'sleep 0.2; echo second' > $tmp/second.txt & wait; cat $tmp/first.txt $tmp/second.txt")
+expected_multi=$(printf 'first\nsecond')
+check "wait waits for every background job" "$expected_multi" "$multi_wait"
+check "wait for selected job returns its status" "1" "$($PAW -c 'false & wait %1; echo $?')"
+check "wait rejects malformed job id" "2" "$($PAW -c 'wait %abc >/dev/null 2>&1; echo $?')"
+check "wait rejects extra job ids" "2" "$($PAW -c 'wait %1 %2 >/dev/null 2>&1; echo $?')"
 check "jobs builtin runs" "0" "$($PAW -c 'jobs >/dev/null; echo $?')"
 check "cd and pwd" "$tmp" "$($PAW -c "cd $tmp; pwd")"
 check "unknown command code" "127" "$($PAW -c 'definitely-not-a-command-xyz 2>/dev/null; echo $?')"

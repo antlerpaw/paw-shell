@@ -96,6 +96,20 @@ static void jobs_reap(int report){
       if(report&&interactive) fprintf(stderr,"[%d] done (%d) %s\n",j->id,j->status,j->cmd); }
   }
 }
+static int job_wait(Job *j){
+  if(j->done) return j->status;
+  int st;
+  pid_t r;
+  do { r=waitpid(j->pid,&st,0); } while(r<0&&errno==EINTR);
+  if(r<0){
+    if(errno==ECHILD){ j->done=1; j->status=127; return j->status; }
+    fprintf(stderr,"paw: wait: %s\n",strerror(errno));
+    return 127;
+  }
+  j->done=1;
+  j->status=WIFEXITED(st)?WEXITSTATUS(st):128+(WIFSIGNALED(st)?WTERMSIG(st):0);
+  return j->status;
+}
 
 /* ---------- lexer ---------- */
 typedef enum { T_WORD,T_PIPE,T_SEMI,T_AND,T_OR,T_BG,T_GT,T_GTGT,T_LT,T_ERRGT,T_ERRGTGT,T_ERRTOOUT,T_BOTHGT,T_EOF } TokKind;
@@ -305,13 +319,22 @@ static int builtin_run(Cmd *c){
     for(Job *j=jobs;j;j=j->next) printf("[%d] %s (%ld) %s\n",j->id,j->done?"done":"running",(long)j->pid,j->cmd);
     return 0; }
   if(!strcmp(cmd,"wait")||!strcmp(cmd,"fg")){
-    Job *target=NULL;
-    if(n>1){ int id=atoi(a[1][0]=='%'?a[1]+1:a[1]); for(Job *j=jobs;j;j=j->next) if(j->id==id) target=j; }
-    else for(Job *j=jobs;j;j=j->next) if(!j->done){ target=j; break; }
-    if(!target){ if(n>1) fprintf(stderr,"paw: %s: no such job\n",cmd); return n>1?1:0; }
-    if(!target->done){ int st; waitpid(target->pid,&st,0);
-      target->done=1; target->status=WIFEXITED(st)?WEXITSTATUS(st):128+(WIFSIGNALED(st)?WTERMSIG(st):0); }
-    return target->status;
+    if(n>2){ fprintf(stderr,"paw: %s: expected at most one job id\n",cmd); return 2; }
+    if(n>1){
+      const char *idstr=a[1][0]=='%'?a[1]+1:a[1];
+      char *end=NULL; errno=0; long id=strtol(idstr,&end,10);
+      if(errno||!idstr[0]||*end||id<1||id>2147483647L){
+        fprintf(stderr,"paw: %s: invalid job id: %s\n",cmd,a[1]); return 2;
+      }
+      for(Job *j=jobs;j;j=j->next) if(j->id==id) return job_wait(j);
+      fprintf(stderr,"paw: %s: no such job: %s\n",cmd,a[1]); return 1;
+    }
+    if(!strcmp(cmd,"fg")){
+      for(Job *j=jobs;j;j=j->next) if(!j->done) return job_wait(j);
+      return 0;
+    }
+    for(Job *j=jobs;j;j=j->next) if(!j->done) (void)job_wait(j);
+    return 0;
   }
   if(!strcmp(cmd,"bg")){ jobs_reap(0); printf("paw: background jobs keep running; use jobs/fg/wait\n"); return 0; }
   if(!strcmp(cmd,"type")){
