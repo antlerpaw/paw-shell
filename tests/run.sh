@@ -37,6 +37,10 @@ $PAW -c "echo redirected > $tmp/out.txt; echo appended >> $tmp/out.txt"
 check "redirect and append" "redirected
 appended" "$(cat "$tmp/out.txt")"
 check "input redirect" "redirected" "$($PAW -c "cat < $tmp/out.txt" | head -1)"
+check "stderr to stdout redirect" "paw: definitely-not-a-command-xyz: command not found" "$($PAW -c 'definitely-not-a-command-xyz 2>&1')"
+ $PAW -c "sh -c 'echo out; echo err >&2' > $tmp/combined.txt 2>&1"
+check "ordered stderr and stdout redirect" "out
+err" "$(cat "$tmp/combined.txt")"
 $PAW -c "echo bgjob > $tmp/bg.txt & wait"
 check "background and wait" "bgjob" "$(cat "$tmp/bg.txt")"
 check "jobs builtin runs" "0" "$($PAW -c 'jobs >/dev/null; echo $?')"

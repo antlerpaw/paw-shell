@@ -98,7 +98,7 @@ static void jobs_reap(int report){
 }
 
 /* ---------- lexer ---------- */
-typedef enum { T_WORD,T_PIPE,T_SEMI,T_AND,T_OR,T_BG,T_GT,T_GTGT,T_LT,T_ERRGT,T_ERRGTGT,T_BOTHGT,T_EOF } TokKind;
+typedef enum { T_WORD,T_PIPE,T_SEMI,T_AND,T_OR,T_BG,T_GT,T_GTGT,T_LT,T_ERRGT,T_ERRGTGT,T_ERRTOOUT,T_BOTHGT,T_EOF } TokKind;
 typedef struct { TokKind kind; char *text; } Tok;
 typedef struct { Tok *v; int n,cap,pos; } Lexer;
 static void lex_push(Lexer *l,TokKind k,char *t){
@@ -118,6 +118,7 @@ static int lex_line(const char *s, Lexer *l){
     if(c=='|'){ lex_push(l,T_PIPE,NULL); i++; continue; }
     if(c=='&'&&s[i+1]=='&'){ lex_push(l,T_AND,NULL); i+=2; continue; }
     if(c=='&'&&s[i+1]=='>'){ lex_push(l,T_BOTHGT,NULL); i+=2; continue; }
+    if(c=='2'&&s[i+1]=='>'&&s[i+2]=='&'&&s[i+3]=='1'){ lex_push(l,T_ERRTOOUT,NULL); i+=4; continue; }
     if(c=='&'){ lex_push(l,T_BG,NULL); i++; continue; }
     if(c=='2'&&s[i+1]=='>'&&s[i+2]=='>'){ lex_push(l,T_ERRGTGT,NULL); i+=3; continue; }
     if(c=='2'&&s[i+1]=='>'){ lex_push(l,T_ERRGT,NULL); i+=2; continue; }
@@ -243,7 +244,7 @@ static void expand_glob(StrVec *argv, const char *pattern){
 /* ---------- parser: pipeline of simple commands ---------- */
 typedef struct {
   StrVec argv;          /* expanded words */
-  char *in_file,*out_file,*err_file; int out_append,err_append,both;
+  char *in_file,*out_file,*err_file; int out_append,err_append,both,err_to_out;
   StrVec assigns;       /* NAME=value before command */
 } Cmd;
 typedef struct { Cmd *v; int n,cap; } Pipeline;
@@ -387,6 +388,7 @@ static int apply_redirects(Cmd *c){
     dup2(fd,1); if(c->both) dup2(fd,2); close(fd); }
   if(c->err_file){ int fd=open(c->err_file,O_WRONLY|O_CREAT|(c->err_append?O_APPEND:O_TRUNC),0644);
     if(fd<0){ fprintf(stderr,"paw: %s: %s\n",c->err_file,strerror(errno)); return -1; } dup2(fd,2); close(fd); }
+  if(c->err_to_out&&dup2(1,2)<0){ perror("paw: dup2"); return -1; }
   return 0;
 }
 static void apply_assigns_env(Cmd *c){
@@ -478,6 +480,7 @@ static int parse_pipeline(Lexer *l, Pipeline *p){
         if(g) expand_glob(&c.argv,e), free(e); else sv_push(&c.argv,e);
         continue;
       }
+      if(t->kind==T_ERRTOOUT){ c.err_to_out=1; l->pos++; saw=1; continue; }
       if(t->kind==T_GT||t->kind==T_GTGT||t->kind==T_LT||t->kind==T_ERRGT||t->kind==T_ERRGTGT||t->kind==T_BOTHGT){
         TokKind k=t->kind; l->pos++;
         if(l->pos>=l->n||l->v[l->pos].kind!=T_WORD){ fprintf(stderr,"paw: redirect needs a file\n"); cmd_free(&c); return -1; }
@@ -494,7 +497,7 @@ static int parse_pipeline(Lexer *l, Pipeline *p){
     p->v[p->n++]=c;
     if(l->pos<l->n&&l->v[l->pos].kind==T_PIPE){
       l->pos++;
-      if(l->pos>=l->n||(l->v[l->pos].kind!=T_WORD&&l->v[l->pos].kind!=T_LT&&l->v[l->pos].kind!=T_GT&&l->v[l->pos].kind!=T_GTGT&&l->v[l->pos].kind!=T_ERRGT&&l->v[l->pos].kind!=T_ERRGTGT&&l->v[l->pos].kind!=T_BOTHGT)){
+      if(l->pos>=l->n||(l->v[l->pos].kind!=T_WORD&&l->v[l->pos].kind!=T_LT&&l->v[l->pos].kind!=T_GT&&l->v[l->pos].kind!=T_GTGT&&l->v[l->pos].kind!=T_ERRGT&&l->v[l->pos].kind!=T_ERRGTGT&&l->v[l->pos].kind!=T_ERRTOOUT&&l->v[l->pos].kind!=T_BOTHGT)){
         fprintf(stderr,"paw: empty pipeline stage\n"); return -1;
       }
       continue;
