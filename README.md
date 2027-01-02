@@ -57,6 +57,9 @@ make test
 - Globs `*`, `?`, `[...]` expanded by our own matcher walk.
 - Command substitution `$(...)` run by Paw Shell itself.
 - Aliases, job list with `jobs`, `fg`, `bg`, `wait`.
+- `unalias name ...` removes named aliases; `unalias -a` removes all
+  aliases in the current shell. Missing names are reported, and other
+  requested names are still processed.
 - Builtins: `cd pwd echo export unset alias unalias history
   help exit jobs fg bg wait type set true false pawlang pawnu
   version source .`.

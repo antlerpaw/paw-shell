@@ -378,7 +378,19 @@ static int builtin_run(Cmd *c){
       else { const char *v=kv_get(aliases,a[i]); if(v) printf("alias %s='%s'\n",a[i],v); else { fprintf(stderr,"paw: alias: %s: not found\n",a[i]); return 1; } } }
     return 0;
   }
-  if(!strcmp(cmd,"unalias")){ for(int i=1;i<n;i++) kv_unset(&aliases,a[i]); return 0; }
+  if(!strcmp(cmd,"unalias")){
+    if(n==1){ fprintf(stderr,"paw: unalias: podaj nazwę aliasu lub -a\n"); return 2; }
+    if(!strcmp(a[1],"-a")){
+      if(n!=2){ fprintf(stderr,"paw: unalias: opcja -a nie przyjmuje nazw\n"); return 2; }
+      while(aliases) kv_unset(&aliases,aliases->k);
+      return 0;
+    }
+    int status=0;
+    for(int i=1;i<n;i++){
+      if(!kv_unset(&aliases,a[i])){ fprintf(stderr,"paw: unalias: %s: nie znaleziono aliasu\n",a[i]); status=1; }
+    }
+    return status;
+  }
   if(!strcmp(cmd,"history")){ for(int i=0;i<history.n;i++) printf("%5d  %s\n",i+1,history.v[i]); return 0; }
   if(!strcmp(cmd,"jobs")){ jobs_reap(0);
     for(Job *j=jobs;j;j=j->next) printf("[%d] %s (%ld) %s\n",j->id,j->done?"done":"running",(long)j->pid,j->cmd);
