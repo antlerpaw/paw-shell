@@ -23,6 +23,21 @@ check "and-or" "yes" "$($PAW -c 'true && echo yes || echo no')"
 check "or branch" "no" "$($PAW -c 'false && echo yes || echo no')"
 check "command substitution" "woof" "$($PAW -c 'echo $(echo woof)')"
 check "alias" "aliased" "$($PAW -c 'alias hi="echo aliased"; hi')"
+printf 'first\nsecond\nthird\n' > "$PAW_HISTORY"
+check "history lists all entries" "    1  first
+    2  second
+    3  third" "$($PAW -c 'history')"
+check "history count keeps original numbers" "    2  second
+    3  third" "$($PAW -c 'history 2')"
+check "history count larger than list" "    1  first
+    2  second
+    3  third" "$($PAW -c 'history 99')"
+check "history zero count" "" "$($PAW -c 'history 0')"
+check "history rejects negative count" "2" "$($PAW -c 'history -1 2>/dev/null; echo $?')"
+check "history rejects nonnumeric count" "2" "$($PAW -c 'history 2x 2>/dev/null; echo $?')"
+check "history rejects overflow" "2" "$($PAW -c 'history 999999999999999999999999999999999 2>/dev/null; echo $?')"
+check "history rejects extra arguments" "2" "$($PAW -c 'history 1 2 2>/dev/null; echo $?')"
+rm -f "$PAW_HISTORY"
 check "unalias usuwa wszystkie aliasy" "1" "$($PAW -c 'alias jeden="echo a" dwa="echo b"; unalias -a; alias jeden >/dev/null 2>&1; echo $?')"
 check "unalias -a usuwa także drugi alias" "1" "$($PAW -c 'alias jeden="echo a" dwa="echo b"; unalias -a; alias dwa >/dev/null 2>&1; echo $?')"
 check "unalias -a działa bez aliasów" "0" "$($PAW -c 'unalias -a; echo $?')"

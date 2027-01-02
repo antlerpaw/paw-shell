@@ -60,6 +60,8 @@ make test
 - `unalias name ...` removes named aliases; `unalias -a` removes all
   aliases in the current shell. Missing names are reported, and other
   requested names are still processed.
+- `history [N]` lists history, or only the last N entries with their original
+  numbers. N must be a non-negative decimal integer; zero lists nothing.
 - Builtins: `cd pwd echo export unset alias unalias history
   help exit jobs fg bg wait type set true false pawlang pawnu
   version source . read`.

@@ -408,7 +408,20 @@ static int builtin_run(Cmd *c){
     }
     return status;
   }
-  if(!strcmp(cmd,"history")){ for(int i=0;i<history.n;i++) printf("%5d  %s\n",i+1,history.v[i]); return 0; }
+  if(!strcmp(cmd,"history")){
+    int start=0;
+    if(n>2){ fprintf(stderr,"paw: history: expected at most one count\n"); return 2; }
+    if(n==2){
+      const char *p=a[1];
+      if(!*p){ fprintf(stderr,"paw: history: invalid count: %s\n",a[1]); return 2; }
+      for(;*p;p++) if(*p<'0'||*p>'9'){ fprintf(stderr,"paw: history: invalid count: %s\n",a[1]); return 2; }
+      errno=0; char *end=NULL; unsigned long count=strtoul(a[1],&end,10);
+      if(errno==ERANGE){ fprintf(stderr,"paw: history: invalid count: %s\n",a[1]); return 2; }
+      if(count<(unsigned long)history.n) start=history.n-(int)count;
+    }
+    for(int i=start;i<history.n;i++) printf("%5d  %s\n",i+1,history.v[i]);
+    return 0;
+  }
   if(!strcmp(cmd,"jobs")){ jobs_reap(0);
     for(Job *j=jobs;j;j=j->next) printf("[%d] %s (%ld) %s\n",j->id,j->done?"done":"running",(long)j->pid,j->cmd);
     return 0; }
