@@ -278,11 +278,22 @@ static int is_assign(const char *w){
 static int looks_like_assign(const char *w){ return strchr(w,'=')!=NULL; }
 
 /* ---------- builtins ---------- */
-static const char *builtin_names[]={"cd","pwd","echo","export","unset","alias","unalias","history","help","exit","jobs","fg","bg","wait","type","set","true","false",":","test","[","pawlang","pawnu","version",NULL};
+static int run_script(const char *path);
+static int source_depth=0;
+#define SOURCE_MAX_DEPTH 32
+static const char *builtin_names[]={"source",".","cd","pwd","echo","export","unset","alias","unalias","history","help","exit","jobs","fg","bg","wait","type","set","true","false",":","test","[","pawlang","pawnu","version",NULL};
 static int is_builtin(const char *n){ for(int i=0;builtin_names[i];i++) if(!strcmp(n,builtin_names[i])) return 1; return 0; }
 
 static int builtin_run(Cmd *c){
   char **a=c->argv.v; int n=c->argv.n; const char *cmd=a[0];
+  if(!strcmp(cmd,"source")||!strcmp(cmd,".")){
+    if(n!=2){ fprintf(stderr,"paw: %s: podaj dokładnie jedną ścieżkę do skryptu\n",cmd); return 2; }
+    if(source_depth>=SOURCE_MAX_DEPTH){ fprintf(stderr,"paw: %s: przekroczono limit zagnieżdżenia skryptów (%d)\n",cmd,SOURCE_MAX_DEPTH); return 1; }
+    source_depth++;
+    int st=run_script(a[1]);
+    source_depth--;
+    return st;
+  }
   if(!strcmp(cmd,"true")) return 0;
   if(!strcmp(cmd,"false")) return 1;
 
@@ -726,8 +737,12 @@ static int run_script(const char *path){
     while(r>0&&line[r-1]=='\n') line[--r]=0;
     if(r>1&&line[0]=='#'&&line[1]=='!') continue;
     if((size_t)r>1024*1024){ fprintf(stderr,"paw: input line exceeds 1048576 bytes\n"); st=2; continue; }
+    const char *content=line;
+    while(*content==' '||*content=='\t'||*content=='\r') content++;
+    if(!*content||*content=='#') continue;
     st=run_line(line);
   }
+  if(ferror(f)){ fprintf(stderr,"paw: nie można odczytać skryptu '%s': %s\n",path,strerror(errno)); st=1; }
   free(line); fclose(f);
   return shell_exit?exit_code:st;
 }

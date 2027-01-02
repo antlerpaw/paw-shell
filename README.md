@@ -59,8 +59,14 @@ make test
 - Aliases, job list with `jobs`, `fg`, `bg`, `wait`.
 - Builtins: `cd pwd echo export unset alias unalias history
   help exit jobs fg bg wait type set true false pawlang pawnu
-  version`.
+  version source .`.
 - Script files `.pawsh`, `-c`, `--check`, `--version`, `--help`.
+- `source path` or `. path` runs a script in the current shell, preserving
+  its variables, aliases and directory changes. Paths are used directly;
+  arguments beyond the path are not supported. Nested calls are limited to
+  32. The result is the last command status (an empty script returns zero);
+  `exit` in the script exits the current shell. In a pipeline or background
+  job, changes stay in that child process.
 - `--check script.pawsh` validates every line without executing it.
 - Signals: the shell ignores SIGINT/SIGQUIT/SIGTSTP, children
   get default handling, background jobs are reaped and reported.
@@ -114,7 +120,7 @@ terminal. See `docs/templeos-paw.md`.
 - `src/pawlang_repl.c` - PawLang REPL evaluator.
 - `pawlang/shell.paw` - PawLang spec pieces, staged parity.
 - `examples/hello.pawsh` - example script.
-- `tests/run.sh` - test suite, 30 checks.
+- `tests/run.sh` - test suite.
 - `docs/templeos-paw.md` - TempleOS Paw compatibility notes.
 
 ## News
