@@ -62,8 +62,13 @@ make test
   requested names are still processed.
 - Builtins: `cd pwd echo export unset alias unalias history
   help exit jobs fg bg wait type set true false pawlang pawnu
-  version source .`.
+  version source . read`.
 - Script files `.pawsh`, `-c`, `--check`, `--version`, `--help`.
+- `read [NAME]` reads one complete line from standard input into NAME (or
+  `REPLY`), preserving spaces and backslashes. It returns 0 on a newline,
+  1 on EOF or a read error, and 2 for invalid arguments. A partial line at
+  EOF is assigned; in a pipeline or background job the assignment remains
+  in the child. Lines are limited to 1048576 bytes; NUL bytes are rejected.
 - `source path` or `. path` runs a script in the current shell, preserving
   its variables, aliases and directory changes. Paths are used directly;
   arguments beyond the path are not supported. Nested calls are limited to

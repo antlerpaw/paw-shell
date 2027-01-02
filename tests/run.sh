@@ -155,6 +155,22 @@ check "source ogranicza rekurencję" "1" "$($PAW -c "source $tmp/petla.pawsh >/d
 printf 'exit 7\necho nie\n' > "$tmp/koniec.pawsh"
 check "exit we wczytanym skrypcie kończy powłokę" "7" "$($PAW -c "source $tmp/koniec.pawsh; echo nie" >/dev/null; echo $?)"
 check "type rozpoznaje source" "source is a paw shell builtin" "$($PAW -c 'type source')"
+# Odczyt linii, statusy i izolacja procesu potomnego.
+printf '  ala\\kot  \n' > "$tmp/read.txt"
+check "read zachowuje spacje i backslash" '  ala\kot  ' "$($PAW -c "read wynik < $tmp/read.txt; echo \"\$wynik\"")"
+check "read domyślnie zapisuje REPLY" '  ala\kot  ' "$($PAW -c "read < $tmp/read.txt; echo \"\$REPLY\"")"
+check "read zwraca zero po nowej linii" "0" "$($PAW -c "read x < $tmp/read.txt; echo \$?")"
+printf 'fragment' > "$tmp/read-eof.txt"
+check "read zapisuje fragment i zwraca błąd na EOF" "1 fragment" "$($PAW -c "read x < $tmp/read-eof.txt; echo \$? \$x")"
+check "read czyści zmienną na pustym EOF" "1:" "$($PAW -c 'x=stare; read x < /dev/null; echo "$?:$x"')"
+check "read odrzuca złą nazwę przed odczytem" "2" "$($PAW -c 'read zla-nazwa 2>/dev/null; echo $?')"
+check "read odrzuca nadmiar argumentów" "2" "$($PAW -c 'read x y 2>/dev/null; echo $?')"
+check "read w potoku nie zmienia zmiennej rodzica" "stare" "$($PAW -c 'x=stare; echo nowe | read x; echo $x')"
+check "read rozpoznawany przez type" "read is a paw shell builtin" "$($PAW -c 'type read')"
+check "read i polecenia ze wspólnego wejścia" "wczytane
+kolejne" "$(printf 'read x\nwczytane\necho $x\necho kolejne\n' | $PAW)"
+printf 'abc\000def\n' > "$tmp/read-nul.txt"
+check "read odrzuca bajt zerowy" "1 stare" "$($PAW -c "x=stare; read x < $tmp/read-nul.txt 2>/dev/null; echo \$? \$x")"
 rm -rf "$tmp"
 echo "passed $pass, failed $fail"
 [ "$fail" -eq 0 ]

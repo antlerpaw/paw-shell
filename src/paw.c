@@ -281,11 +281,28 @@ static int looks_like_assign(const char *w){ return strchr(w,'=')!=NULL; }
 static int run_script(const char *path);
 static int source_depth=0;
 #define SOURCE_MAX_DEPTH 32
-static const char *builtin_names[]={"source",".","cd","pwd","echo","export","unset","alias","unalias","history","help","exit","jobs","fg","bg","wait","type","set","true","false",":","test","[","pawlang","pawnu","version",NULL};
+static const char *builtin_names[]={"read","source",".","cd","pwd","echo","export","unset","alias","unalias","history","help","exit","jobs","fg","bg","wait","type","set","true","false",":","test","[","pawlang","pawnu","version",NULL};
 static int is_builtin(const char *n){ for(int i=0;builtin_names[i];i++) if(!strcmp(n,builtin_names[i])) return 1; return 0; }
 
 static int builtin_run(Cmd *c){
   char **a=c->argv.v; int n=c->argv.n; const char *cmd=a[0];
+  if(!strcmp(cmd,"read")){
+    if(n>2){ fprintf(stderr,"paw: read: podaj najwyżej jedną nazwę zmiennej\n"); return 2; }
+    const char *name=n==2?a[1]:"REPLY";
+    if(!valid_var_name(name)){ fprintf(stderr,"paw: read: nieprawidłowa nazwa zmiennej: %s\n",name); return 2; }
+    Str line={0}; char ch; ssize_t r; int complete=0;
+    while(1){
+      do { r=read(STDIN_FILENO,&ch,1); } while(r<0&&errno==EINTR);
+      if(r<0){ fprintf(stderr,"paw: read: błąd odczytu: %s\n",strerror(errno)); free(line.buf); return 1; }
+      if(r==0) break;
+      if(ch=='\n'){ complete=1; break; }
+      if(ch=='\0'){ fprintf(stderr,"paw: read: wejście zawiera bajt zerowy\n"); free(line.buf); return 1; }
+      if(line.len>=1024*1024){ fprintf(stderr,"paw: read: linia przekracza 1048576 bajtów\n"); free(line.buf); return 1; }
+      str_putc(&line,ch);
+    }
+    kv_set(&vars,name,line.buf?line.buf:""); free(line.buf);
+    return complete?0:1;
+  }
   if(!strcmp(cmd,"source")||!strcmp(cmd,".")){
     if(n!=2){ fprintf(stderr,"paw: %s: podaj dokładnie jedną ścieżkę do skryptu\n",cmd); return 2; }
     if(source_depth>=SOURCE_MAX_DEPTH){ fprintf(stderr,"paw: %s: przekroczono limit zagnieżdżenia skryptów (%d)\n",cmd,SOURCE_MAX_DEPTH); return 1; }
@@ -789,6 +806,7 @@ int main(int argc,char **argv){
   if(argc>2&&!strcmp(argv[1],"-c")){ int st=run_line(argv[2]); return shell_exit?exit_code:st; }
   if(argc>1) return run_script(argv[1]);
   interactive=isatty(0);
+  if(!interactive) setvbuf(stdin,NULL,_IONBF,0);
   if(interactive) printf("Paw Shell %s - developed by Antler & Paw Labs. Type help.\n",PAW_VERSION);
   while(!shell_exit){
     jobs_reap(1);
